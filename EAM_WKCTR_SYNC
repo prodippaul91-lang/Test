@@ -1,0 +1,260 @@
+
+METHOD if_ex_eam_wkctr_sync~coih_header_update.
+
+  CONSTANTS:
+    lc_eame030     TYPE zdevid     VALUE 'EAME030', " Wricef ID
+    lc_ser_num_002 TYPE zsernum    VALUE '002'.     " Sequence Number
+
+** Implementing Enhancement Strategy
+  CALL METHOD zclca_enh_control=>check_enh_actv
+    EXPORTING
+      im_wricef_id   = lc_eame030
+      im_ser_num     = lc_ser_num_002
+    IMPORTING
+      ex_active_flag = DATA(lv_actvflag).
+  " Check if the notification has been completed in this session
+  IF lv_actvflag = abap_true.
+    INCLUDE zpmn_eame030_moc_hdr IF FOUND.
+  ENDIF.
+  CLEAR lv_actvflag.
+
+ENDMETHOD.
+METHOD if_ex_eam_wkctr_sync~cozv_vb_check_notif.
+
+  CONSTANTS:
+    lc_eame030     TYPE zdevid     VALUE 'EAME030', " Wricef ID
+    lc_ser_num_001 TYPE zsernum    VALUE '001'.     " Sequence Number
+** Implementing Enhancement Strategy
+  CALL METHOD zclca_enh_control=>check_enh_actv
+    EXPORTING
+      im_wricef_id   = lc_eame030
+      im_ser_num     = lc_ser_num_001
+    IMPORTING
+      ex_active_flag = DATA(lv_actvflag).
+  " Check if the notification has been completed in this session
+  IF lv_actvflag = abap_true.
+    INCLUDE zpmn_eame030_moc IF FOUND.
+  ENDIF.
+  CLEAR lv_actvflag.
+
+ENDMETHOD.
+METHOD modify_notif_from_order.
+
+*Copy MOC value from maintenance order to maintenance notification
+  IF ch_viqmel-zz1_moc_not_ntf <> im_caufvd-zz1_moc_ori.
+    ch_viqmel-zz1_moc_not_ntf  = im_caufvd-zz1_moc_ori.
+    ch_wkctr_changed = if_ex_eam_wkctr_sync_constants=>gc_x.
+  ENDIF.
+
+ENDMETHOD.
+
+ZPMN_EAME030_MOC:
+=====================
+DATA:
+  li_callstack TYPE sys_callst,
+  lo_moc_obj   TYPE REF TO zclpm_moc_ord_to_notif.
+
+CONSTANTS:
+  lc_prog_name1  TYPE dbglprog   VALUE 'SAPLIQS0', "Program name
+  lc_prog_name2  TYPE dbglprog   VALUE 'SAPLIQS1', "Program name
+  lc_event_name1 TYPE dbglevent  VALUE 'BAPI_ALM_NOTIF_SAVE',    "Event name
+  lc_event_name2 TYPE dbglevent  VALUE 'BAPI_SERVNOT_SAVE',      "Event name
+  lc_event_name3 TYPE dbglevent  VALUE 'IQS4_SAVE_NOTIFICATION', "Event name
+  lc_event_name4 TYPE dbglevent  VALUE 'IQS1_POST_NOTIFICATION', "Event name
+  lc_event_name5 TYPE dbglevent  VALUE 'IQS1_POST_NOTIF_F16',    "Event name
+  lc_event_name6 TYPE dbglevent  VALUE 'CO_ZV_ORDER_POST'.       "Event name
+************************************************************************
+* lo_fpm will be assigned if it is called from WebDynpro Application
+DATA(lo_fpm) = cl_fpm_factory=>get_instance( ).
+IF lo_fpm IS BOUND.
+* work center is changed in order only without having navigated to the
+* notification
+*This function module is copied from the standard implementation class
+  CALL FUNCTION 'SYSTEM_CALLSTACK'
+    IMPORTING
+      et_callstack = li_callstack.
+
+* Step 1:
+* Check specific BAPI usage to avoid double posting of
+* change documents via a specific finger print of
+* function module + method calls:
+  DATA(lv_fm_counter) = 0.
+  LOOP AT li_callstack TRANSPORTING NO FIELDS
+       WHERE eventname = lc_event_name1   "BAPI_ALM_NOTIF_SAVE
+       OR    eventname = lc_event_name2   "BAPI_SERVNOT_SAVE
+       OR    eventname = lc_event_name3   "IQS4_SAVE_NOTIFICATION
+       OR    eventname = lc_event_name4   "IQS1_POST_NOTIFICATION
+       OR    eventname = lc_event_name5   "IQS1_POST_NOTIF_F16
+       OR    eventname = lc_event_name6.  "CO_ZV_ORDER_POST'
+    lv_fm_counter = lv_fm_counter + 1.
+
+  ENDLOOP.
+
+  IF lv_fm_counter = 5.
+* Notif. still processed accordigly
+* Raise exeption to prevent caller
+* (e.g. CV_ZV_ORDER_POST) to post
+* notification again/twice
+    RAISE no_iqs1_post_notif.
+  ENDIF.
+
+* Step 2:
+  LOOP AT li_callstack TRANSPORTING NO FIELDS
+       WHERE progname = lc_prog_name1  "SAPLIQS0
+       OR    progname = lc_prog_name2. "SAPLIQS1
+    EXIT.
+  ENDLOOP.
+
+* update notification data
+  IF sy-subrc <> 0.
+    lo_moc_obj = NEW #( ).
+    IF lo_moc_obj IS BOUND.
+      lo_moc_obj->if_ex_eam_wkctr_sync~coih_header_update( EXPORTING is_caufvd     = is_caufvd
+                                                          iv_t365_aktyp = iv_t365_aktyp ).
+    ENDIF.
+  ENDIF.
+ENDIF.
+CLEAR: li_callstack,
+       lv_fm_counter.
+
+*&---------------------------------------------------------------------*
+*& Include          ZPMN_EAME030_MOC_HDR
+*&---------------------------------------------------------------------*
+  CONSTANTS:
+    lc_object_typ TYPE j_obtyp    VALUE 'QMI',    "Object type
+    lc_plant      TYPE rvari_vnam VALUE 'PLANT',  " ABAP: Name of Variant Variable
+    lc_sign_i     TYPE ddsign     VALUE 'I',      " Type of SIGN component in row type of a Ranges type
+    lc_option_eq  TYPE ddoption   VALUE 'EQ'.     " Type of OPTION component in row type of a Ranges type
+
+  DATA:
+    lst_wviqmel      TYPE iqs0_waqm,
+    lst_viqmel       TYPE viqmel,
+    lst_riwo00       TYPE riwo00,
+    lst_riwo02       TYPE riwo02,
+    lst_riwo03       TYPE riwo03,
+    lst_rqm00        TYPE rqm00,
+    lst_tq80         TYPE tq80,
+    lst_t365         TYPE t365,
+    lv_wkctr_changed TYPE xfeld,
+    lo_moc_obj       TYPE REF TO zclpm_moc_ord_to_notif,
+    lir_plant        TYPE RANGE OF werks_d.
+
+* lo_fpm will be assigned if it is called from WebDynpro Application
+  DATA(lo_fpm) = cl_fpm_factory=>get_instance( ).
+  IF lo_fpm IS BOUND.
+*Fetch entries maintained in constant table
+    CALL METHOD zclca_dev_util_v2=>get_instance
+      EXPORTING
+        im_devid          = lc_eame030
+        im_read_constants = abap_true "'X'
+      RECEIVING
+        re_instance       = DATA(lo_instance).
+* if the instance is assigned
+    IF lo_instance IS BOUND.
+* Populate Range table for Plant
+      lir_plant = VALUE #( FOR lst_const IN lo_instance->i_constants
+                           WHERE ( param1 = lc_plant )
+                                 ( sign = lc_sign_i
+                                   option = lc_option_eq
+                                   low = lst_const-low
+                                   high = lst_const-high ) ).
+*MOC copy finctionality should work only if the maintenance plant is
+*mainintained in constant table
+      IF is_caufvd-swerk IN lir_plant.
+*Check if the Order is not in display mode
+        IF iv_t365_aktyp <> if_ex_eam_wkctr_sync_constants=>gc_a.
+*The below solution which fetches the data from buffer
+*is copied from the standard badi implementation.
+*Hence same function module is also used here.
+          CALL FUNCTION 'IQS1_FILL_WA_FROM_BUFFER'
+            EXPORTING
+              i_qmnum        = is_caufvd-qmnum
+            IMPORTING
+              e_wviqmel      = lst_wviqmel
+              e_viqmel       = lst_viqmel
+              e_riwo02       = lst_riwo02
+              e_riwo03       = lst_riwo03
+              e_riwo00       = lst_riwo00
+              e_rqm00        = lst_rqm00
+              e_t365         = lst_t365
+              e_tq80         = lst_tq80
+            EXCEPTIONS
+              number_initial = 1
+              OTHERS         = 2.
+          IF sy-subrc <> 0.
+*"error handling
+            DATA(lo_msg) = lo_fpm->mo_message_manager.
+            IF lo_msg IS BOUND  . " Message will be displayed in webdynpro app
+              CALL METHOD lo_msg->report_t100_message
+                EXPORTING
+                  iv_msgid    = sy-msgid
+                  iv_msgno    = sy-msgno
+                  iv_severity = if_fpm_message_manager=>gc_severity_warning.
+            ENDIF.
+          ENDIF.
+
+* modify notification
+          lo_moc_obj = NEW #( ).
+          IF lo_moc_obj IS BOUND.
+            lo_moc_obj->modify_notif_from_order( EXPORTING im_caufvd = is_caufvd
+                                                 CHANGING  ch_viqmel = lst_viqmel
+                                                           ch_riwo00 = lst_riwo00
+                                                           ch_wkctr_changed = lv_wkctr_changed ).
+          ENDIF.
+
+* update notification buffer
+          IF lv_wkctr_changed = if_ex_eam_wkctr_sync_constants=>gc_x.
+            MOVE-CORRESPONDING lst_viqmel TO lst_wviqmel.   "#EC ENHOK
+*The below solution which updates buffer
+*is copied from the standard badi implementation.
+*Hence same function module is also used here.
+            CALL FUNCTION 'IQS1_FILL_BUFFER_FROM_WA'
+              EXPORTING
+                i_wviqmel      = lst_wviqmel
+                i_riwo02       = lst_riwo02
+                i_riwo03       = lst_riwo03
+                i_riwo00       = lst_riwo00
+                i_rqm00        = lst_rqm00
+                i_tq80         = lst_tq80
+                i_t365         = lst_t365
+              EXCEPTIONS
+                number_initial = 1
+                OTHERS         = 2.
+            IF sy-subrc <> 0.
+*"error handling
+              lo_msg = lo_fpm->mo_message_manager.
+              IF lo_msg IS BOUND  . " Message will be displayed in webdynpro app
+                CALL METHOD lo_msg->report_t100_message
+                  EXPORTING
+                    iv_msgid    = sy-msgid
+                    iv_msgno    = sy-msgno
+                    iv_severity = if_fpm_message_manager=>gc_severity_warning.
+              ENDIF.
+            ENDIF.
+* start of note 1963789
+*The below solution is copied from the standard implementation class.
+*Hence same function module is also used here.
+            CALL FUNCTION 'PM_PARTNER_INIT'
+              EXPORTING
+                aktyp   = lst_t365-aktyp
+                objnr   = lst_wviqmel-objnr
+                obtyp   = lc_object_typ
+                pargr   = lst_tq80-pargr
+                refresh = space.
+* end of note 1963789
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+  CLEAR:
+  lst_wviqmel,
+  lst_viqmel,
+  lst_riwo00,
+  lst_riwo02,
+  lst_riwo03,
+  lst_rqm00,
+  lst_tq80,
+  lst_t365,
+  lv_wkctr_changed,
+  lir_plant.
