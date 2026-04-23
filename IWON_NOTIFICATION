@@ -1,0 +1,815 @@
+class ZCLPM_CHANGE_NTF definition " Class for BAdI Implementation ZPMEI_CHANGE_NTF
+  public
+  final
+  create public .
+
+public section.
+
+  interfaces IF_BADI_INTERFACE .
+  interfaces IF_EX_IWON_NOTIFICATION .
+
+  types:
+    tty_te_qmel TYPE STANDARD TABLE OF bapi_te_qmel .   " BAPI Table Extension for QMEL
+  types:
+    tty_te_qmfe TYPE STANDARD TABLE OF bapi_te_qmfe .   " BAPI Table Extension for QMFE
+  types:
+    tty_te_hdr TYPE STANDARD TABLE OF eam_s_notif_mig_extd .   " Extention Structure for Notification Migration
+
+  class-methods CLASS_CONSTRUCTOR .
+  class-methods EXTENSIONIN_2_TE_QMEL
+    importing
+      !IT_EXTENSIONIN type BAPIPAREXTAB
+    changing
+      !CT_TE_QMEL type TTY_TE_QMEL .
+  class-methods EXTENSIONIN_2_TE_QMFE
+    importing
+      !IT_EXTENSIONIN type BAPIPAREXTAB
+    changing
+      !CT_TE_QMFE type TTY_TE_QMFE .
+  class-methods TE_QMEL_2_EXTENSIONOUT
+    importing
+      !IS_TE_QMEL type BAPI_TE_QMEL        " BAPI Table Extension for QMEL
+    changing
+      !CT_EXTENSIONOUT type BAPIPAREXTAB .
+  class-methods TE_QMFE_2_EXTENSIONOUT
+    importing
+      !IS_TE_QMFE type BAPI_TE_QMFE        " BAPI Table Extension for QMFE
+    changing
+      !CT_EXTENSIONOUT type BAPIPAREXTAB .
+  class-methods TE_QMIH_2_EXTENSIONOUT
+    importing
+      !IS_HEADER type VIQMEL         " Generated Table for View
+    changing
+      !CT_EXTENSIONOUT type BAPIPAREXTAB .
+  class-methods EXTENSIONIN_2_TE_HDR
+    importing
+      !IT_EXTENSIONIN type BAPIPAREXTAB
+    exporting
+      !CT_TE_HDR type TTY_TE_HDR .
+  class-methods EXTENSIONIN_2_TE_QMIH
+    importing
+      !IT_EXTENSIONIN type BAPIPAREXTAB
+    exporting
+      !ES_QMIH_EXT type QMIH_INCL_EEW_PS .      " Persistent Include for Maintenance Notification
+protected section.
+PRIVATE SECTION.
+
+  TYPES:
+    BEGIN OF ty_ext_value,
+      valuepart1 TYPE valuepart, " Data part of BAPI extension parameter
+      valuepart2 TYPE valuepart, " Data part of BAPI extension parameter
+      valuepart3 TYPE valuepart, " Data part of BAPI extension parameter
+      valuepart4 TYPE valuepart, " Data part of BAPI extension parameter
+    END OF ty_ext_value .
+
+  CONSTANTS gc_te_qmfe TYPE te_struc VALUE 'BAPI_TE_QMFE' ##NO_TEXT. " Structure name of  BAPI table extension
+  CONSTANTS gc_te_qmel TYPE te_struc VALUE 'BAPI_TE_QMEL' ##NO_TEXT. " Structure name of  BAPI table extension
+  CONSTANTS gc_te_hdr TYPE te_struc VALUE 'EAM_S_NOTIF_MIG_EXTD' ##NO_TEXT. " Structure name of  BAPI table extension
+  CONSTANTS gc_te_qmih TYPE te_struc VALUE 'QMIH_INCL_EEW_PS' ##NO_TEXT. " Structure name of  BAPI table extension
+  CLASS-DATA gv_qmel_enhanced TYPE flag . " General Flag
+  CLASS-DATA gv_qmfe_enhanced TYPE flag . " General Flag
+  CLASS-DATA gv_hdr_enhanced TYPE flag . " General Flag
+  CLASS-DATA gv_qmih_enhanced TYPE flag . " General Flag
+ENDCLASS.
+
+
+
+CLASS ZCLPM_CHANGE_NTF IMPLEMENTATION.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>CLASS_CONSTRUCTOR
+* +-------------------------------------------------------------------------------------------------+
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  method CLASS_CONSTRUCTOR.
+    DATA: lo_struct  TYPE REF TO cl_abap_structdescr.
+
+    CLEAR: gv_qmel_enhanced,
+           gv_qmfe_enhanced.
+
+    lo_struct ?= cl_abap_structdescr=>describe_by_name( gc_te_qmel ).
+    IF lo_struct IS NOT INITIAL AND lines( lo_struct->components ) > 1.
+      gv_qmel_enhanced = abap_true.
+    ENDIF.
+
+    CLEAR lo_struct.
+    lo_struct ?= cl_abap_structdescr=>describe_by_name( gc_te_qmfe ).
+    IF lo_struct IS NOT INITIAL AND lines( lo_struct->components ) > 2.
+      gv_qmfe_enhanced = abap_true.
+    ENDIF.
+
+    CLEAR lo_struct.
+    lo_struct ?= cl_abap_structdescr=>describe_by_name( gc_te_hdr ).
+    IF lo_struct IS NOT INITIAL AND lines( lo_struct->components ) > 0.
+      gv_hdr_enhanced = abap_true.
+    ENDIF.
+
+* S/4EAM Extensibility ***********************************************
+    CLEAR: gv_qmih_enhanced,
+           lo_struct.
+    lo_struct ?= cl_abap_structdescr=>describe_by_name( gc_te_qmih ).
+    IF lo_struct IS NOT INITIAL AND lines( lo_struct->components ) > 1.
+      gv_qmih_enhanced = abap_true.
+    ENDIF.
+* S/4EAM Extensibility ***********************************************
+
+
+
+  endmethod.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>EXTENSIONIN_2_TE_HDR
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IT_EXTENSIONIN                 TYPE        BAPIPAREXTAB
+* | [<---] CT_TE_HDR                      TYPE        TTY_TE_HDR
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD extensionin_2_te_hdr.
+    ##NEEDED    DATA: ls_ext_value TYPE ty_ext_value,
+              lv_length    TYPE i. " Length of type Integers
+
+    FIELD-SYMBOLS: <ls_ext>    LIKE LINE OF it_extensionin,
+                   <ls_te_hdr> LIKE LINE OF ct_te_hdr.
+
+    LOOP AT it_extensionin ASSIGNING <ls_ext>
+         WHERE structure = gc_te_hdr.
+      APPEND INITIAL LINE TO ct_te_hdr ASSIGNING <ls_te_hdr>.
+      IF lv_length IS INITIAL.
+        DESCRIBE FIELD gc_te_hdr LENGTH lv_length
+                  IN CHARACTER MODE.
+      ENDIF. " IF lv_length IS INITIAL
+      CALL METHOD cl_abap_container_utilities=>read_container_c ##SUBRC_OK "#EC CI_SUBRC
+        EXPORTING
+          im_container           = <ls_ext>+lv_length
+        IMPORTING
+          ex_value               = <ls_te_hdr>
+        EXCEPTIONS
+          illegal_parameter_type = 1
+          OTHERS                 = 2.
+    ENDLOOP. " LOOP AT it_extensionin ASSIGNING <ls_ext>
+
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>EXTENSIONIN_2_TE_QMEL
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IT_EXTENSIONIN                 TYPE        BAPIPAREXTAB
+* | [<-->] CT_TE_QMEL                     TYPE        TTY_TE_QMEL
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD extensionin_2_te_qmel.
+    ##NEEDED DATA: ls_ext_value TYPE ty_ext_value,
+              lv_length    TYPE i. "N2673750
+
+    FIELD-SYMBOLS: <ls_ext>     LIKE LINE OF it_extensionin,
+                   <ls_te_qmel> LIKE LINE OF ct_te_qmel.
+
+    LOOP AT it_extensionin ASSIGNING <ls_ext>
+         WHERE structure = gc_te_qmel.
+*      MOVE-CORRESPONDING <ls_ext> TO ls_ext_value.             "N2673750
+      APPEND INITIAL LINE TO ct_te_qmel ASSIGNING <ls_te_qmel>.
+*      <ls_te_qmel> = ls_ext_value.                             "N2635524
+*      MOVE-CORRESPONDING ls_ext_value TO <ls_te_qmel>.          "N2635524 "N2673750
+* StartNote 2673750
+      IF lv_length IS INITIAL.
+        DESCRIBE FIELD gc_te_qmel LENGTH lv_length
+                  IN CHARACTER MODE.
+      ENDIF. " IF lv_length IS INITIAL
+      CALL METHOD cl_abap_container_utilities=>read_container_c ##SUBRC_OK "#EC CI_SUBRC
+        EXPORTING
+          im_container           = <ls_ext>+lv_length
+        IMPORTING
+          ex_value               = <ls_te_qmel>
+        EXCEPTIONS
+          illegal_parameter_type = 1
+          OTHERS                 = 2.
+* EndNote 2673750
+    ENDLOOP. " LOOP AT it_extensionin ASSIGNING <ls_ext>
+
+
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>EXTENSIONIN_2_TE_QMFE
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IT_EXTENSIONIN                 TYPE        BAPIPAREXTAB
+* | [<-->] CT_TE_QMFE                     TYPE        TTY_TE_QMFE
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD extensionin_2_te_qmfe.
+
+##NEEDED    DATA: ls_ext_value TYPE ty_ext_value,
+          lv_length    TYPE i. "N2673750
+
+    FIELD-SYMBOLS: <ls_ext>     LIKE LINE OF it_extensionin,
+                   <ls_te_qmfe> LIKE LINE OF ct_te_qmfe.
+
+    LOOP AT it_extensionin ASSIGNING <ls_ext>
+         WHERE structure = gc_te_qmfe.
+      MOVE-CORRESPONDING <ls_ext> TO ls_ext_value. "N2673750
+      APPEND INITIAL LINE TO ct_te_qmfe ASSIGNING <ls_te_qmfe>.
+*      <ls_te_qmfe> = ls_ext_value.                             "N2635524
+*      MOVE-CORRESPONDING ls_ext_value TO <ls_te_qmfe>.          "N2635524 "N2673750
+* StartNote 2673750
+      IF lv_length IS INITIAL.
+        DESCRIBE FIELD gc_te_qmfe LENGTH lv_length
+                  IN CHARACTER MODE.
+      ENDIF. " IF lv_length IS INITIAL
+      CALL METHOD cl_abap_container_utilities=>read_container_c ##SUBRC_OK "#EC CI_SUBRC
+        EXPORTING
+          im_container           = <ls_ext>+lv_length
+        IMPORTING
+          ex_value               = <ls_te_qmfe>
+        EXCEPTIONS
+          illegal_parameter_type = 1
+          OTHERS                 = 2.
+* EndNote 2673750
+    ENDLOOP. " LOOP AT it_extensionin ASSIGNING <ls_ext>
+
+
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>EXTENSIONIN_2_TE_QMIH
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IT_EXTENSIONIN                 TYPE        BAPIPAREXTAB
+* | [<---] ES_QMIH_EXT                    TYPE        QMIH_INCL_EEW_PS
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD extensionin_2_te_qmih.
+
+    DATA(lt_extension) = it_extensionin[].
+    DELETE lt_extension WHERE structure+0(25) NE 'EAM_NOTIF_HEADER_BAPI_EXT'.
+    CLEAR: es_qmih_ext.
+
+    IF lt_extension IS NOT INITIAL.
+*       Unpacking
+      TRY.
+
+          DATA(ls_bapi_ext) = VALUE eam_notif_header_bapi_ext( ).
+
+          cl_cfd_bapi_mapping=>get_instance( )->map_from_bapiparex_single(
+            EXPORTING
+              ir_target_structure = REF #( ls_bapi_ext )
+              it_bapiparex        = lt_extension
+          ).
+          MOVE-CORRESPONDING ls_bapi_ext-data TO es_qmih_ext.
+
+##NO_HANDLER        CATCH cx_cfd_bapi_mapping. " Custom Fields: BAPI Mapping Exception
+      ENDTRY.
+
+    ENDIF. " IF lt_extension IS NOT INITIAL
+
+
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Instance Public Method ZCLPM_CHANGE_NTF->IF_EX_IWON_NOTIFICATION~EXTENSIONIN_NOTIF_CREATE
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IT_EXTENSIONIN                 TYPE        BAPIPAREXTAB
+* | [<-->] CS_HEADER                      TYPE        RIQS5
+* | [<-->] CT_ITEM                        TYPE        TT_RFC_VIQMFE
+* | [<-->] CT_CAUSE                       TYPE        TT_RFC_VIQMUR
+* | [<-->] CT_TASK                        TYPE        TT_RFC_VIQMSM
+* | [<-->] CT_ACTIVITY                    TYPE        TT_RFC_VIQMMA
+* | [<-->] CT_PARTNER                     TYPE        TT_RFC_IHPA
+* | [<-->] CT_RETURN                      TYPE        BAPIRETTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD if_ex_iwon_notification~extensionin_notif_create.
+    DATA: lt_te_qmel TYPE tty_te_qmel,
+          lt_te_qmfe TYPE tty_te_qmfe,
+          lt_te_hdr  TYPE tty_te_hdr.
+
+    FIELD-SYMBOLS: <ls_te_qmel> LIKE LINE OF lt_te_qmel,
+                   <ls_te_qmfe> LIKE LINE OF lt_te_qmfe,
+                   <ls_te_hdr>  LIKE LINE OF lt_te_hdr,
+                   <ls_item>    LIKE LINE OF ct_item.
+    CONSTANTS : lc_eame004     TYPE zdevid  VALUE 'EAME004', "wricef ID
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+                lc_ser_num_002 TYPE zsernum  VALUE '002'.    "Serial No
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+
+* Implementing Enhancement Strategy
+    CALL METHOD zclca_enh_control=>check_enh_actv
+      EXPORTING
+        im_wricef_id   = lc_eame004
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+        im_ser_num     = lc_ser_num_002
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+      IMPORTING
+        ex_active_flag = DATA(lv_actvflag).
+ " Check if the notification has been completed in this session
+    IF lv_actvflag = abap_true.
+      IF gv_qmel_enhanced IS NOT INITIAL.
+        extensionin_2_te_qmel( EXPORTING it_extensionin = it_extensionin
+                               CHANGING  ct_te_qmel = lt_te_qmel ).
+        LOOP AT lt_te_qmel ASSIGNING <ls_te_qmel>.
+          MOVE-CORRESPONDING <ls_te_qmel> TO cs_header.
+        ENDLOOP. " LOOP AT lt_te_qmel ASSIGNING <ls_te_qmel>
+      ENDIF. " IF gv_qmel_enhanced IS NOT INITIAL
+
+      IF gv_qmfe_enhanced IS NOT INITIAL.
+        extensionin_2_te_qmfe( EXPORTING it_extensionin = it_extensionin
+                               CHANGING ct_te_qmfe = lt_te_qmfe ).
+        LOOP AT lt_te_qmfe ASSIGNING <ls_te_qmfe>.
+          READ TABLE ct_item ASSIGNING <ls_item>
+*            WITH KEY fenum = <ls_te_qmfe>-item_key.            "2364279
+               WITH KEY posnr = <ls_te_qmfe>-item_key. "2364279
+          IF sy-subrc = 0.
+            MOVE-CORRESPONDING <ls_te_qmfe> TO <ls_item>.
+          ENDIF. " IF sy-subrc = 0
+        ENDLOOP. " LOOP AT lt_te_qmfe ASSIGNING <ls_te_qmfe>
+      ENDIF. " IF gv_qmfe_enhanced IS NOT INITIAL
+
+
+      IF gv_hdr_enhanced IS NOT INITIAL.
+        extensionin_2_te_hdr(
+          EXPORTING
+            it_extensionin =  it_extensionin " Table with BAPIPAREX as Row Type
+          IMPORTING
+            ct_te_hdr      = lt_te_hdr
+        ).
+
+        IF lt_te_hdr[] IS NOT INITIAL.
+          READ TABLE lt_te_hdr ASSIGNING <ls_te_hdr> INDEX 1. "#EC CI_SUBRC
+          MOVE-CORRESPONDING <ls_te_hdr> TO cs_header.
+        ENDIF. " IF lt_te_hdr[] IS NOT INITIAL
+
+      ENDIF. " IF gv_hdr_enhanced IS NOT INITIAL
+
+* S/4EAM Extensibility ***********************************************
+      IF gv_qmih_enhanced IS NOT INITIAL.
+        DATA(lt_extension) = it_extensionin[].
+        DELETE lt_extension WHERE structure+0(25) NE 'EAM_NOTIF_HEADER_BAPI_EXT'.
+
+        IF lt_extension IS NOT INITIAL.
+*       Unpacking
+          TRY.
+              DATA(ls_bapi_ext) = VALUE eam_notif_header_bapi_ext( ).
+              cl_cfd_bapi_mapping=>get_instance( )->map_from_bapiparex_single(
+                EXPORTING
+                  ir_target_structure = REF #( ls_bapi_ext )
+                  it_bapiparex        = lt_extension
+              ).
+              MOVE-CORRESPONDING ls_bapi_ext-data TO cs_header-ext.
+
+            ##NO_HANDLER          CATCH cx_cfd_bapi_mapping. " Custom Fields: BAPI Mapping Exception
+          ENDTRY.
+
+        ENDIF. " IF lt_extension IS NOT INITIAL
+      ENDIF. " IF gv_qmih_enhanced IS NOT INITIAL
+* S/4EAM Extensibility ***********************************************
+    ENDIF. " IF lv_actvflag = abap_true
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Instance Public Method ZCLPM_CHANGE_NTF->IF_EX_IWON_NOTIFICATION~EXTENSIONIN_NOTIF_DATA_ADD
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IT_EXTENSIONIN                 TYPE        BAPIPAREXTAB
+* | [--->] IV_NUMBER                      TYPE        QMNUM
+* | [<-->] CT_ITEM                        TYPE        TT_RFC_VIQMFE
+* | [<-->] CT_CAUSE                       TYPE        TT_RFC_VIQMUR
+* | [<-->] CT_TASK                        TYPE        TT_RFC_VIQMSM
+* | [<-->] CT_ACTIVITY                    TYPE        TT_RFC_VIQMMA
+* | [<-->] CT_PARTNER                     TYPE        TT_RFC_IHPA
+* | [<-->] CT_RETURN                      TYPE        BAPIRETTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD if_ex_iwon_notification~extensionin_notif_data_add.
+    CONSTANTS: lc_eame004     TYPE zdevid  VALUE 'EAME004', "wricef ID
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+               lc_ser_num_002 TYPE zsernum  VALUE '002'.    "Serial No
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+    DATA: lt_te_qmfe TYPE tty_te_qmfe.
+
+    FIELD-SYMBOLS: <ls_te_qmfe> LIKE LINE OF lt_te_qmfe,
+                   <ls_item>    LIKE LINE OF ct_item.
+* Implementing Enhancement Strategy
+    CALL METHOD zclca_enh_control=>check_enh_actv
+      EXPORTING
+        im_wricef_id   = lc_eame004
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+        im_ser_num     = lc_ser_num_002
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+      IMPORTING
+        ex_active_flag = DATA(lv_actvflag).
+ " Check if the notification has been completed in this session
+    IF lv_actvflag = abap_true.
+      IF gv_qmfe_enhanced IS NOT INITIAL.
+        extensionin_2_te_qmfe( EXPORTING it_extensionin = it_extensionin
+                               CHANGING  ct_te_qmfe = lt_te_qmfe ).
+        LOOP AT lt_te_qmfe ASSIGNING <ls_te_qmfe>.
+          READ TABLE ct_item ASSIGNING <ls_item>
+*            WITH KEY fenum = <ls_te_qmfe>-item_key.            "2364279
+               WITH KEY posnr = <ls_te_qmfe>-item_key. "2364279
+          IF sy-subrc = 0.
+            MOVE-CORRESPONDING <ls_te_qmfe> TO <ls_item>.
+          ENDIF. " IF sy-subrc = 0
+        ENDLOOP. " LOOP AT lt_te_qmfe ASSIGNING <ls_te_qmfe>
+      ENDIF. " IF gv_qmfe_enhanced IS NOT INITIAL
+    ENDIF. " IF lv_actvflag = abap_true
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Instance Public Method ZCLPM_CHANGE_NTF->IF_EX_IWON_NOTIFICATION~EXTENSIONIN_NOTIF_DATA_MODIFY
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IT_EXTENSIONIN                 TYPE        BAPIPAREXTAB
+* | [--->] IS_HEADER_OLD                  TYPE        VIQMEL
+* | [--->] IT_ITEM_OLD                    TYPE        TAB_WQMFE
+* | [--->] IT_CAUSE_OLD                   TYPE        TAB_WQMUR
+* | [--->] IT_ACTIVITY_OLD                TYPE        TAB_WQMMA
+* | [--->] IT_TASK_OLD                    TYPE        TAB_WQMSM
+* | [--->] IT_PARTNER_OLD                 TYPE        TT_RFC_IHPA_M
+* | [<-->] CS_HEADER_NEW                  TYPE        RIQS5
+* | [<-->] CT_ITEM_NEW                    TYPE        TT_RFC_VIQMFE
+* | [<-->] CT_CAUSE_NEW                   TYPE        TT_RFC_VIQMUR
+* | [<-->] CT_TASK_NEW                    TYPE        TT_RFC_VIQMSM
+* | [<-->] CT_ACTIVITY_NEW                TYPE        TT_RFC_VIQMMA
+* | [<-->] CT_PARTNER_NEW                 TYPE        TT_RFC_IHPA
+* | [<-->] CT_RETURN                      TYPE        BAPIRETTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD if_ex_iwon_notification~extensionin_notif_data_modify.
+
+** Begin of Change by XPAIRAG for EAME004 on 04-08-2022 - NS4K901431
+    CONSTANTS: lc_e           TYPE bapiret2-type VALUE 'E',     " E of type Character
+               lc_zpm         TYPE bapiret2-id VALUE 'ZPM_OP',  " Message type: S Success, E Error, W Warning, I Info, A Abort
+               lc_016         TYPE bapiret2-number VALUE '016', " Message Number
+               lc_02          TYPE char2 VALUE '02',            " Display Activity
+               lc_actvt       TYPE char5 VALUE 'ACTVT',         " Activity
+               lc_eame004     TYPE zdevid  VALUE 'EAME004',     "wricef ID
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+               lc_ser_num_002 TYPE zsernum  VALUE '002'.    "Serial No
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+** End of Change by XPAIRAG for EAME004 on 04-08-2022 - NS4K901431
+
+    DATA: lt_te_qmel TYPE tty_te_qmel,
+          lt_te_qmfe TYPE tty_te_qmfe,
+          ls_return  TYPE bapiret2. " Return Parameter " Insert by XPAIRAG for EAME004 on 04-08-2022 - NS4K901431
+
+    FIELD-SYMBOLS: <ls_te_qmel>  LIKE LINE OF lt_te_qmel,
+                   <ls_te_qmfe>  LIKE LINE OF lt_te_qmfe,
+                   <ls_item_old> LIKE LINE OF it_item_old,
+                   <ls_item_new> LIKE LINE OF ct_item_new.
+
+* Implementing Enhancement Strategy
+    CALL METHOD zclca_enh_control=>check_enh_actv
+      EXPORTING
+        im_wricef_id   = lc_eame004
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+        im_ser_num     = lc_ser_num_002
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+      IMPORTING
+        ex_active_flag = DATA(lv_actvflag).
+ " Check if the notification has been completed in this session
+    IF lv_actvflag = abap_true.
+      IF gv_qmel_enhanced IS NOT INITIAL.
+        extensionin_2_te_qmel( EXPORTING it_extensionin = it_extensionin
+                               CHANGING  ct_te_qmel = lt_te_qmel ).
+        IF lt_te_qmel IS NOT INITIAL AND
+           cs_header_new IS INITIAL.
+          MOVE-CORRESPONDING is_header_old TO cs_header_new.
+        ENDIF. " IF lt_te_qmel IS NOT INITIAL AND
+        LOOP AT lt_te_qmel ASSIGNING <ls_te_qmel>.
+          MOVE-CORRESPONDING <ls_te_qmel> TO cs_header_new.
+        ENDLOOP. " LOOP AT lt_te_qmel ASSIGNING <ls_te_qmel>
+      ENDIF. " IF gv_qmel_enhanced IS NOT INITIAL
+
+      IF gv_qmfe_enhanced IS NOT INITIAL.
+        extensionin_2_te_qmfe( EXPORTING it_extensionin = it_extensionin
+                               CHANGING ct_te_qmfe = lt_te_qmfe ).
+        LOOP AT lt_te_qmfe ASSIGNING <ls_te_qmfe>.
+          READ TABLE ct_item_new ASSIGNING <ls_item_new>
+               WITH KEY fenum = <ls_te_qmfe>-item_key.
+          IF sy-subrc = 0.
+            MOVE-CORRESPONDING <ls_te_qmfe> TO <ls_item_new>.
+          ELSE. " ELSE -> IF sy-subrc = 0
+            READ TABLE it_item_old ASSIGNING <ls_item_old>
+                 WITH KEY fenum = <ls_te_qmfe>-item_key
+                          kzloesch = space.
+            IF sy-subrc = 0.
+              APPEND INITIAL LINE TO ct_item_new ASSIGNING <ls_item_new>.
+              MOVE-CORRESPONDING <ls_item_old> TO <ls_item_new>.
+              MOVE-CORRESPONDING <ls_te_qmfe> TO <ls_item_new>.
+            ENDIF. " IF sy-subrc = 0
+          ENDIF. " IF sy-subrc = 0
+        ENDLOOP. " LOOP AT lt_te_qmfe ASSIGNING <ls_te_qmfe>
+      ENDIF. " IF gv_qmfe_enhanced IS NOT INITIAL
+
+
+      DATA ls_mass_change TYPE eam_s_mass_change. " Mass Change Values
+      FIELD-SYMBOLS <ls_fieldvalue>     TYPE any.
+
+      LOOP AT it_extensionin ASSIGNING FIELD-SYMBOL(<ls_extension_in>)
+        WHERE structure = 'EAM_S_MASS_CHANGE'.
+        ls_mass_change  = <ls_extension_in>-valuepart1 .
+        ASSIGN COMPONENT ls_mass_change-fieldname OF STRUCTURE cs_header_new TO <ls_fieldvalue>.
+
+        IF sy-subrc NE 0.
+          CONTINUE.
+        ENDIF. " IF sy-subrc NE 0
+        IF ls_mass_change-flg_check IS NOT INITIAL AND ls_mass_change-old_value = <ls_fieldvalue>.
+          <ls_fieldvalue> = ls_mass_change-new_value.
+        ENDIF. " IF ls_mass_change-flg_check IS NOT INITIAL AND ls_mass_change-old_value = <ls_fieldvalue>
+        IF ls_mass_change-flg_check IS INITIAL.
+          <ls_fieldvalue> = ls_mass_change-new_value.
+        ENDIF. " IF ls_mass_change-flg_check IS INITIAL
+
+      ENDLOOP. " LOOP AT it_extensionin ASSIGNING FIELD-SYMBOL(<ls_extension_in>)
+
+
+      IF gv_qmih_enhanced IS NOT INITIAL.
+        DATA(lt_extension) = it_extensionin[].
+
+        DELETE lt_extension WHERE structure+0(25) NE 'EAM_NOTIF_HEADER_BAPI_EXT'.
+
+        IF lt_extension IS NOT INITIAL.
+*       Unpacking
+          TRY.
+              DATA(ls_bapi_ext) = VALUE eam_notif_header_bapi_ext( ).
+              cl_cfd_bapi_mapping=>get_instance( )->map_from_bapiparex_single(
+                EXPORTING
+                  ir_target_structure = REF #( ls_bapi_ext )
+                  it_bapiparex        = lt_extension
+              ).
+              MOVE-CORRESPONDING ls_bapi_ext-data TO cs_header_new-ext.
+
+            ##NO_HANDLER          CATCH cx_cfd_bapi_mapping. " Custom Fields: BAPI Mapping Exception
+          ENDTRY.
+
+        ENDIF. " IF lt_extension IS NOT INITIAL
+      ENDIF. " IF gv_qmih_enhanced IS NOT INITIAL
+
+** Begin of Change by XPAIRAG for EAME004 on 04-08-2022 - NS4K901431
+
+** Check Authorization
+      AUTHORITY-CHECK OBJECT 'ZPMNTFCHG' ##AUTH_OBJ_OK
+      ID lc_actvt FIELD lc_02.
+      IF sy-subrc <> 0.
+* Get the original safety flag from DB
+        SELECT SINGLE zz_safety_flag " Safety Critical Flag
+               FROM qmih             " Quality message - maintenance data excerpt
+               INTO @DATA(lv_safety_flag)
+               WHERE qmnum = @is_header_old-qmnum.
+        IF  sy-subrc EQ 0 AND lv_safety_flag NE cs_header_new-ext-zz_safety_flag. "Compare with screen value
+* User not authorized, throw error message
+          ls_return-type = lc_e.
+          ls_return-id = lc_zpm.
+          ls_return-number = lc_016.
+          APPEND ls_return TO ct_return.
+        ENDIF. " IF sy-subrc EQ 0 AND lv_safety_flag NE cs_header_new-ext-zz_safety_flag
+      ENDIF. " IF sy-subrc <> 0
+** End of Change by XPAIRAG for EAME004 on 04-08-2022 - NS4K901431
+    ENDIF. " IF lv_actvflag = abap_true
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Instance Public Method ZCLPM_CHANGE_NTF->IF_EX_IWON_NOTIFICATION~EXTENSIONOUT_NOTIF
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IS_HEADER                      TYPE        VIQMEL
+* | [--->] IT_ITEM                        TYPE        TT_RFC_VIQMFE
+* | [--->] IT_CAUSE                       TYPE        TT_RFC_VIQMUR
+* | [--->] IT_TASK                        TYPE        TT_RFC_VIQMSM
+* | [--->] IT_ACTIVITY                    TYPE        TT_RFC_VIQMMA
+* | [--->] IT_PARTNER                     TYPE        TT_RFC_IHPA
+* | [<-->] CT_EXTENSIONOUT                TYPE        BAPIPAREXTAB
+* | [<-->] CT_RETURN                      TYPE        BAPIRETTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD if_ex_iwon_notification~extensionout_notif.
+*---- Local constant declaration
+    CONSTANTS : lc_eame004     TYPE zdevid  VALUE 'EAME004', "wricef ID
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+                lc_ser_num_002 TYPE zsernum  VALUE '002'.    "Serial No
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+    DATA: ls_te_qmel TYPE bapi_te_qmel, " BAPI Table Extension for QMEL
+          ls_te_qmfe TYPE bapi_te_qmfe. " BAPI Table Extension for QMFE
+
+    FIELD-SYMBOLS: <ls_item> LIKE LINE OF it_item.
+* Implementing Enhancement Strategy
+    CALL METHOD zclca_enh_control=>check_enh_actv
+      EXPORTING
+        im_wricef_id   = lc_eame004
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+        im_ser_num     = lc_ser_num_002
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+      IMPORTING
+        ex_active_flag = DATA(lv_actvflag).
+ " Check if the notification has been completed in this session
+    IF lv_actvflag = abap_true.
+      IF gv_qmel_enhanced IS NOT INITIAL.
+        CLEAR ls_te_qmel.
+        MOVE-CORRESPONDING is_header TO ls_te_qmel.
+        ls_te_qmel-notif_no = is_header-qmnum.
+        te_qmel_2_extensionout( EXPORTING is_te_qmel = ls_te_qmel
+                                CHANGING  ct_extensionout = ct_extensionout ).
+      ENDIF. " IF gv_qmel_enhanced IS NOT INITIAL
+
+      IF gv_qmfe_enhanced IS NOT INITIAL.
+        LOOP AT it_item ASSIGNING <ls_item>.
+          CLEAR ls_te_qmfe.
+          MOVE-CORRESPONDING <ls_item> TO ls_te_qmfe.
+          ls_te_qmfe-notif_no = is_header-qmnum.
+          ls_te_qmfe-item_key = <ls_item>-fenum.
+          te_qmfe_2_extensionout( EXPORTING is_te_qmfe = ls_te_qmfe
+                                  CHANGING  ct_extensionout = ct_extensionout ).
+        ENDLOOP. " LOOP AT it_item ASSIGNING <ls_item>
+      ENDIF. " IF gv_qmfe_enhanced IS NOT INITIAL
+
+* S/4EAM Extensibility ***********************************************
+      IF gv_qmih_enhanced IS NOT INITIAL.
+        te_qmih_2_extensionout( EXPORTING is_header = is_header
+                                CHANGING  ct_extensionout = ct_extensionout ).
+      ENDIF. " IF gv_qmih_enhanced IS NOT INITIAL
+* S/4EAM Extensibility ***********************************************
+    ENDIF. " IF lv_actvflag = abap_true
+
+
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Instance Public Method ZCLPM_CHANGE_NTF->IF_EX_IWON_NOTIFICATION~EXTENSIONOUT_NOTIF_GET_DETAIL
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IS_HEADER                      TYPE        VIQMEL
+* | [--->] IT_ITEM                        TYPE        TAB_WQMFE
+* | [--->] IT_CAUSE                       TYPE        TAB_WQMUR
+* | [--->] IT_ACTIVITY                    TYPE        TAB_WQMMA
+* | [--->] IT_TASK                        TYPE        TAB_WQMSM
+* | [--->] IT_PARTNER                     TYPE        TT_IHPAVB
+* | [<-->] CT_EXTENSIONOUT                TYPE        BAPIPAREXTAB
+* | [<-->] CT_RETURN                      TYPE        BAPIRETTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+METHOD if_ex_iwon_notification~extensionout_notif_get_detail.
+*---- Local constant declaration
+  CONSTANTS : lc_eame004     TYPE zdevid  VALUE 'EAME004', "wricef ID
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+              lc_ser_num_002 TYPE zsernum  VALUE '002'.    "Serial No
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+  DATA: ls_te_qmel TYPE bapi_te_qmel, " BAPI Table Extension for QMEL
+        ls_te_qmfe TYPE bapi_te_qmfe. " BAPI Table Extension for QMFE
+
+  FIELD-SYMBOLS: <ls_item> LIKE LINE OF it_item.
+* Implementing Enhancement Strategy
+  CALL METHOD zclca_enh_control=>check_enh_actv
+    EXPORTING
+      im_wricef_id   = lc_eame004
+* Begin of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+      im_ser_num     = lc_ser_num_002
+* End of change by XSAHOODEB for INC1298085 on 11.03.2026 - ECDK953753(W)
+    IMPORTING
+      ex_active_flag = DATA(lv_actvflag).
+ " Check if the notification has been completed in this session
+  IF lv_actvflag = abap_true.
+    IF gv_qmel_enhanced IS NOT INITIAL.
+      CLEAR ls_te_qmel.
+      MOVE-CORRESPONDING is_header TO ls_te_qmel.
+      ls_te_qmel-notif_no = is_header-qmnum.
+      te_qmel_2_extensionout( EXPORTING is_te_qmel = ls_te_qmel
+                              CHANGING  ct_extensionout = ct_extensionout ).
+    ENDIF. " IF gv_qmel_enhanced IS NOT INITIAL
+
+    IF gv_qmfe_enhanced IS NOT INITIAL.
+      LOOP AT it_item ASSIGNING <ls_item>.
+        CLEAR ls_te_qmfe.
+        MOVE-CORRESPONDING <ls_item> TO ls_te_qmfe.
+        ls_te_qmfe-notif_no = is_header-qmnum.
+        ls_te_qmfe-item_key = <ls_item>-fenum.
+        te_qmfe_2_extensionout( EXPORTING is_te_qmfe = ls_te_qmfe
+                                CHANGING  ct_extensionout = ct_extensionout ).
+      ENDLOOP. " LOOP AT it_item ASSIGNING <ls_item>
+    ENDIF. " IF gv_qmfe_enhanced IS NOT INITIAL
+
+* S/4EAM Extensibility ***********************************************
+    IF gv_qmih_enhanced IS NOT INITIAL.
+      te_qmih_2_extensionout( EXPORTING is_header = is_header
+                              CHANGING  ct_extensionout = ct_extensionout ).
+    ENDIF. " IF gv_qmih_enhanced IS NOT INITIAL
+  ENDIF. " IF lv_actvflag = abap_true
+ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>TE_QMEL_2_EXTENSIONOUT
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IS_TE_QMEL                     TYPE        BAPI_TE_QMEL
+* | [<-->] CT_EXTENSIONOUT                TYPE        BAPIPAREXTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD te_qmel_2_extensionout.
+    DATA: ls_ext_value TYPE ty_ext_value.
+    DATA: lv_value TYPE string. "2726219
+
+    FIELD-SYMBOLS: <ls_ext>     LIKE LINE OF ct_extensionout.
+
+* begin 2726219
+    CALL METHOD cl_abap_container_utilities=>fill_container_c "#EC CI_SUBRC
+      EXPORTING
+        im_value               = is_te_qmel
+      IMPORTING
+        ex_container           = lv_value
+      EXCEPTIONS
+        illegal_parameter_type = 1
+        OTHERS                 = 2.
+    IF sy-subrc <> 0.
+*
+    ENDIF. " IF sy-subrc <> 0
+    ls_ext_value = lv_value.
+
+* end 2726219
+
+*    ls_ext_value = is_te_qmel.                               "N2635524
+*    MOVE-CORRESPONDING is_te_qmel TO ls_ext_value.            "N2635524   "2726219
+    APPEND INITIAL LINE TO ct_extensionout ASSIGNING <ls_ext>.
+    <ls_ext>-structure = gc_te_qmel.
+    MOVE-CORRESPONDING ls_ext_value TO <ls_ext>.
+
+
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>TE_QMFE_2_EXTENSIONOUT
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IS_TE_QMFE                     TYPE        BAPI_TE_QMFE
+* | [<-->] CT_EXTENSIONOUT                TYPE        BAPIPAREXTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD te_qmfe_2_extensionout.
+    DATA: ls_ext_value TYPE ty_ext_value.
+    DATA: lv_value TYPE string. "2726219
+
+    FIELD-SYMBOLS: <ls_ext>     LIKE LINE OF ct_extensionout.
+
+* begin 2726219
+    CALL METHOD cl_abap_container_utilities=>fill_container_c "#EC CI_SUBRC
+      EXPORTING
+        im_value               = is_te_qmfe
+      IMPORTING
+        ex_container           = lv_value
+      EXCEPTIONS
+        illegal_parameter_type = 1
+        OTHERS                 = 2.
+    IF sy-subrc <> 0.
+*
+    ENDIF. " IF sy-subrc <> 0
+    ls_ext_value = lv_value.
+* end 2726219
+
+*    ls_ext_value = is_te_qmfe.                               "N2635524   "2726219
+*    MOVE-CORRESPONDING is_te_qmfe TO ls_ext_value.            "N2635524
+    APPEND INITIAL LINE TO ct_extensionout ASSIGNING <ls_ext>.
+    <ls_ext>-structure = gc_te_qmfe.
+    MOVE-CORRESPONDING ls_ext_value TO <ls_ext>.
+
+
+  ENDMETHOD.
+
+
+* <SIGNATURE>---------------------------------------------------------------------------------------+
+* | Static Public Method ZCLPM_CHANGE_NTF=>TE_QMIH_2_EXTENSIONOUT
+* +-------------------------------------------------------------------------------------------------+
+* | [--->] IS_HEADER                      TYPE        VIQMEL
+* | [<-->] CT_EXTENSIONOUT                TYPE        BAPIPAREXTAB
+* +--------------------------------------------------------------------------------------</SIGNATURE>
+  METHOD te_qmih_2_extensionout.
+*--------------------------------------------------------------------------*
+* Method NAME                      : TE_QMIH_2_EXTENSIONOUT
+* PROGRAM DESCRIPTION              : Copied from Original Implementation
+* DEVELOPER                        : Raghavendra Pai (XPAIRAG)
+* CREATION DATE                    : 02.08.2022
+* OBJECT ID                        : EAME004
+* TRANSPORT NUMBER(S)              : NS4K901431
+*--------------------------------------------------------------------------*
+
+    DATA:
+      ls_qmih      TYPE qmih, " Quality message - maintenance data excerpt
+      lt_extension TYPE bapiparextab.
+
+* S/4EAM Extensibility ***********************************************
+
+    DATA(ls_bapi_ext) = VALUE eam_notif_header_bapi_ext( key = is_header-qmnum ).
+
+    CLEAR: lt_extension, ls_qmih.
+    MOVE-CORRESPONDING is_header   TO ls_qmih.
+    MOVE-CORRESPONDING ls_qmih-ext TO ls_bapi_ext-data.
+
+    TRY.
+        TEST-SEAM get_instance_exception.
+          cl_cfd_bapi_mapping=>get_instance( )->map_to_bapiparex_single(
+            EXPORTING
+              ir_source_structure = REF #( ls_bapi_ext )
+            CHANGING
+              ct_bapiparex        = lt_extension
+          ).
+        END-TEST-SEAM.
+
+        IF lt_extension IS NOT INITIAL.
+          APPEND LINES OF lt_extension TO ct_extensionout.
+        ENDIF. " IF lt_extension IS NOT INITIAL
+
+##NO_HANDLER      CATCH cx_cfd_bapi_mapping.
+    ENDTRY.
+
+
+  ENDMETHOD.
+ENDCLASS.
